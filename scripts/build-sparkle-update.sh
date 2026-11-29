@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
 APP_NAME="ClaudeUsageMenuBar"
 PROJECT="$ROOT_DIR/$APP_NAME.xcodeproj"
 BUILD_DIR="$ROOT_DIR/build"
@@ -23,6 +23,11 @@ INFO_PLIST="$APP_BUNDLE/Contents/Info.plist"
 
 if [ ! -d "$APP_BUNDLE" ]; then
     echo "Build failed: $APP_BUNDLE was not created."
+    exit 1
+fi
+
+if LC_ALL=C grep -a -F -l -r -- "$ROOT_DIR/" "$APP_BUNDLE" || [ "$?" -ne 1 ]; then
+    echo "Could not verify that the release bundle is free of local build paths." >&2
     exit 1
 fi
 
