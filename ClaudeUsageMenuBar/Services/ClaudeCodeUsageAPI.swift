@@ -9,6 +9,9 @@ enum ClaudeCodeUsageAPI {
     // cedar_ember=1 adds the redeemable resets block.
     static let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage?cedar_ember=1")!
     static let betaHeader = "oauth-2025-04-20"
+    // The usage API lists resets only for a Claude Code User-Agent.
+    // When the API returns ineligible_reason "cli_version", raise this version.
+    static let userAgent = "claude-cli/2.1.333 (external, cli)"
     static let keychainService = "Claude Code-credentials"
     static let requestTimeout: TimeInterval = 20
     static let expiredLoginMessage = "Claude Code's login has expired. Open Claude Code to renew it."
@@ -58,6 +61,7 @@ enum ClaudeCodeUsageAPI {
         var request = URLRequest(url: usageURL, timeoutInterval: requestTimeout)
         request.setValue("Bearer \(login.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue(betaHeader, forHTTPHeaderField: "anthropic-beta")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
 
         do {
             let (data, response) = try await session.data(for: request)

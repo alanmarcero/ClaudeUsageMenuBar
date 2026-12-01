@@ -107,6 +107,23 @@ final class ClaudeCodeUsageAPITests: XCTestCase {
         XCTAssertEqual(result["error"] as? String, ClaudeCodeUsageAPI.expiredLoginMessage)
     }
 
+    func testFetchResultSendsAClaudeCodeUserAgent() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockURLProtocol.self]
+        var sentUserAgent: String?
+        MockURLProtocol.requestHandler = { request in
+            sentUserAgent = request.value(forHTTPHeaderField: "User-Agent")
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let login = ClaudeCodeUsageAPI.Login(accessToken: "fake-token", expiresAt: nil, subscriptionType: nil)
+
+        _ = await ClaudeCodeUsageAPI.fetchResult(login: login, session: URLSession(configuration: config))
+
+        let claudeCodeUserAgent = #"^claude-cli/\d+\.\d+\.\d+ \(external, cli\)$"#
+        XCTAssertNotNil(sentUserAgent?.range(of: claudeCodeUserAgent, options: .regularExpression), "User-Agent: \(sentUserAgent ?? "none")")
+    }
+
     // MARK: - resetText
 
     func testResetTextConvertsISODateToLocalAbsoluteTime() {
