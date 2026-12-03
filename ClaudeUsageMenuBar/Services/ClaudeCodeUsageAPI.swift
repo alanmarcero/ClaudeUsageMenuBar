@@ -132,7 +132,9 @@ enum ClaudeCodeUsageAPI {
             "designWeeklyLabel": scopeName(secondScoped).map { "Weekly (\($0))" } as Any,
             "planName": planName as Any
         ]
-        return result(fields.merging(resetFields(from: json["cedar_ember"], timeZone: timeZone)) { _, new in new }, debug: debug)
+        let resets = resetFields(from: json["cedar_ember"], timeZone: timeZone)
+        let extraUsage = extraUsageFields(from: json["extra_usage"])
+        return result(fields.merging(resets) { _, new in new }.merging(extraUsage) { _, new in new }, debug: debug)
     }
 
     // Lists one row per reset in each cedar_ember grant, as for Codex.
@@ -146,6 +148,15 @@ enum ClaudeCodeUsageAPI {
             return Array(repeating: ["title": label as Any, "expires": expires as Any], count: grant["resets_left"] as? Int ?? 0)
         }
         return ["availableResets": resets.count, "resets": resets]
+    }
+
+    // Both amounts are in cents.
+    // The guard skips is_enabled, which is false when extra usage cannot pay.
+    static func extraUsageFields(from block: Any?) -> [String: Any] {
+        guard let block = block as? [String: Any],
+              let used = block["used_credits"] as? Double,
+              let limit = block["monthly_limit"] as? Double, limit > 0 else { return [:] }
+        return ["extraUsageUsed": used / 100, "extraUsageLimit": limit / 100]
     }
 
     // Formats an ISO 8601 reset time as an absolute string the countdown calculators

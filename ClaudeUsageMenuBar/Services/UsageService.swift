@@ -90,6 +90,8 @@ class UsageService: NSObject, ObservableObject, WKNavigationDelegate {
         usageData.creditsUsed = snapshot.creditsUsed
         usageData.creditsLimit = snapshot.creditsLimit
         usageData.onDemandUsedDollars = snapshot.onDemandUsedDollars
+        usageData.extraUsageUsedDollars = snapshot.extraUsageUsedDollars
+        usageData.extraUsageLimitDollars = snapshot.extraUsageLimitDollars
         usageData.lastUpdated = snapshot.lastUpdated
         rawDailyResetTime = snapshot.resetTime
         rawWeeklyResetTime = snapshot.weeklyResetTime
@@ -417,6 +419,8 @@ class UsageService: NSObject, ObservableObject, WKNavigationDelegate {
         usageData.creditsUsed = data.creditsUsed
         usageData.creditsLimit = data.creditsLimit
         usageData.onDemandUsedDollars = data.onDemandUsed
+        usageData.extraUsageUsedDollars = data.extraUsageUsed
+        usageData.extraUsageLimitDollars = data.extraUsageLimit
         // With the Claude Code login, checkClaudeResets sets the count.
         if !isUsingClaudeCodeLogin {
             usageData.availableResets = data.availableResets
@@ -448,7 +452,9 @@ class UsageService: NSObject, ObservableObject, WKNavigationDelegate {
                 isSessionDisabled: data.isSessionDisabled,
                 geminiSharedDescription: data.geminiSharedDescription,
                 geminiThirdPartyDescription: data.geminiThirdPartyDescription,
-                geminiExtraRows: data.geminiExtraRows
+                geminiExtraRows: data.geminiExtraRows,
+                extraUsageUsedDollars: data.extraUsageUsed,
+                extraUsageLimitDollars: data.extraUsageLimit
             ),
             for: provider.id
         )
@@ -780,7 +786,9 @@ class UsageService: NSObject, ObservableObject, WKNavigationDelegate {
             resets: UsageReset.list(from: dict["resets"]),
             creditsUsed: dict["creditsUsed"] as? Double,
             creditsLimit: dict["creditsLimit"] as? Double,
-            onDemandUsed: dict["onDemandUsed"] as? Double
+            onDemandUsed: dict["onDemandUsed"] as? Double,
+            extraUsageUsed: dict["extraUsageUsed"] as? Double,
+            extraUsageLimit: dict["extraUsageLimit"] as? Double
         )
         applyScrapedData(data)
     }
@@ -814,6 +822,8 @@ private struct ScrapedUsageData {
     let creditsUsed: Double?
     let creditsLimit: Double?
     let onDemandUsed: Double?
+    let extraUsageUsed: Double?
+    let extraUsageLimit: Double?
 }
 
 // MARK: - Cache Maintenance

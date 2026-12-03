@@ -237,6 +237,13 @@ struct ProviderSection: View {
             if service.usageData.onDemandUsedDollars != nil {
                 onDemandRow
             }
+            if let used = service.usageData.extraUsageUsedDollars, let limit = service.usageData.extraUsageLimitDollars {
+                VStack(alignment: .leading, spacing: 3) {
+                    usageRow("Extra usage", CreditUsage.percentage(used: used, limit: limit), nil)
+                    Text("\(OnDemandUsage.format(used)) spent of \(OnDemandUsage.format(limit)) monthly limit")
+                }
+                .font(.caption)
+            }
 
             if let error = service.usageData.errorMessage {
                 HStack(alignment: .top, spacing: 6) {

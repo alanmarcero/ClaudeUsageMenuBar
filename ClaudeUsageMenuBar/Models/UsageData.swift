@@ -78,6 +78,9 @@ struct UsageData {
     var creditsLimit: Double?
     // Cursor on-demand spend (dollars): the user's own, once included usage runs out.
     var onDemandUsedDollars: Double?
+    // Claude extra usage: spend past the plan limits.
+    var extraUsageUsedDollars: Double?
+    var extraUsageLimitDollars: Double?
     var lastUpdated: Date?
     var isLoggedIn: Bool = false
     var errorMessage: String?
@@ -185,6 +188,8 @@ struct UsageSnapshot: Codable, Equatable {
     var geminiSharedDescription: String? = nil
     var geminiThirdPartyDescription: String? = nil
     var geminiExtraRows: [GeminiExtraRow]? = nil
+    var extraUsageUsedDollars: Double? = nil
+    var extraUsageLimitDollars: Double? = nil
 }
 
 // Stores/loads the last UsageSnapshot per provider. `defaults` is injectable for tests.

@@ -184,4 +184,40 @@ final class ClaudeCodeUsageAPITests: XCTestCase {
 
         XCTAssertNil(result["availableResets"])
     }
+
+    // MARK: - extraUsageFields
+
+    func testUsageResultConvertsExtraUsageCentsToDollars() {
+        let body = """
+        {"limits": [{"kind": "session", "percent": 5, "resets_at": null, "scope": null}],
+         "extra_usage": {"is_enabled": true, "monthly_limit": 30000, "used_credits": 30004.0}}
+        """
+
+        let result = ClaudeCodeUsageAPI.usageResult(from: Data(body.utf8), httpStatus: 200, planName: nil)
+
+        XCTAssertEqual(result["extraUsageUsed"] as? Double, 300.04)
+        XCTAssertEqual(result["extraUsageLimit"] as? Double, 300)
+    }
+
+    func testUsageResultKeepsExtraUsageWhileTheCapBlocksSends() {
+        let body = """
+        {"limits": [{"kind": "session", "percent": 5, "resets_at": null, "scope": null}],
+         "extra_usage": {"is_enabled": false, "monthly_limit": 30000, "used_credits": 30000.0}}
+        """
+
+        let result = ClaudeCodeUsageAPI.usageResult(from: Data(body.utf8), httpStatus: 200, planName: nil)
+
+        XCTAssertEqual(result["extraUsageUsed"] as? Double, 300)
+    }
+
+    func testUsageResultWithExtraUsageOffLeavesSpendUnset() {
+        let body = """
+        {"limits": [{"kind": "session", "percent": 5, "resets_at": null, "scope": null}],
+         "extra_usage": {"is_enabled": false, "monthly_limit": 0, "used_credits": 0.0}}
+        """
+
+        let result = ClaudeCodeUsageAPI.usageResult(from: Data(body.utf8), httpStatus: 200, planName: nil)
+
+        XCTAssertNil(result["extraUsageUsed"])
+    }
 }
