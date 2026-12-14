@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 // Reads Gemini usage the same way `agy -p /usage` does: it reads the OAuth token
 // that the Gemini / Antigravity CLI saves in the macOS Keychain under service "gemini"
@@ -210,27 +211,52 @@ enum GeminiUsageAPI {
         return FileManager.default.homeDirectoryForCurrentUser
     }
 
+    private static let googleTeamID = "EQHXZ8M8AV"
+
     static func isTrustedCLIPath(_ path: String) -> Bool {
-        let trustedPrefixes = ["/opt/homebrew/bin/", "/usr/local/bin/"]
-        guard trustedPrefixes.contains(where: { path.hasPrefix($0) }),
-              FileManager.default.isExecutableFile(atPath: path) else {
+        guard FileManager.default.isExecutableFile(atPath: path) else {
             return false
         }
         let resolvedPath = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-        let realLocalBin = realUserHomeDirectory.appendingPathComponent(".local/").path
-        let containerLocalBin = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/").path
-        guard !resolvedPath.hasPrefix(realLocalBin),
-              !resolvedPath.hasPrefix(containerLocalBin),
-              !resolvedPath.hasPrefix("/tmp/"),
-              !resolvedPath.hasPrefix("/var/tmp/") else {
-            return false
-        }
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: resolvedPath),
+        guard !resolvedPath.hasPrefix("/tmp/"),
+              !resolvedPath.hasPrefix("/var/tmp/"),
+              let attrs = try? FileManager.default.attributesOfItem(atPath: resolvedPath),
               let perms = (attrs[.posixPermissions] as? NSNumber)?.intValue,
               (perms & 0o002) == 0 else {
             return false
         }
-        return true
+
+        let trustedPrefixes = ["/opt/homebrew/bin/", "/usr/local/bin/"]
+        let realLocalRoot = realUserHomeDirectory.appendingPathComponent(".local/").path
+        let containerLocalRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/").path
+        if trustedPrefixes.contains(where: { path.hasPrefix($0) }) {
+            return !resolvedPath.hasPrefix(realLocalRoot) && !resolvedPath.hasPrefix(containerLocalRoot)
+        }
+
+        let realLocalAgy = realUserHomeDirectory.appendingPathComponent(".local/bin/agy").path
+        let containerLocalAgy = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/agy").path
+        guard path == realLocalAgy || path == containerLocalAgy,
+              (perms & 0o022) == 0,
+              let ownerID = (attrs[.ownerAccountID] as? NSNumber)?.uint32Value,
+              ownerID == getuid() || ownerID == 0 else {
+            return false
+        }
+        return hasValidGoogleCodeSignature(at: resolvedPath)
+    }
+
+    private static func hasValidGoogleCodeSignature(at path: String) -> Bool {
+        var staticCode: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &staticCode) == errSecSuccess,
+              let code = staticCode else {
+            return false
+        }
+        var requirement: SecRequirement?
+        let reqString = "anchor apple generic and certificate leaf[subject.OU] = \"\(googleTeamID)\"" as CFString
+        guard SecRequirementCreateWithString(reqString, [], &requirement) == errSecSuccess,
+              let req = requirement else {
+            return false
+        }
+        return SecStaticCodeCheckValidity(code, [], req) == errSecSuccess
     }
 
     static func findCLIExecutable() -> URL? {
@@ -238,7 +264,8 @@ enum GeminiUsageAPI {
             "/opt/homebrew/bin/agy",
             "/opt/homebrew/bin/gemini",
             "/usr/local/bin/agy",
-            "/usr/local/bin/gemini"
+            "/usr/local/bin/gemini",
+            realUserHomeDirectory.appendingPathComponent(".local/bin/agy").path
         ]
         guard let match = candidates.first(where: isTrustedCLIPath) else {
             return nil
@@ -267,69 +294,83 @@ enum GeminiUsageAPI {
     ) async -> [String: Any] {
         var currentLogin = login
 
-        if currentLogin.isExpiredOrExpiringSoon(now: now) {
-            if let refreshed = await refreshLogin(currentLogin, session: session) {
-                currentLogin = refreshed
-            } else if currentLogin.source != .unknown,
-                      let diskLogin = readLogin(),
-                      diskLogin.accessToken != currentLogin.accessToken,
-                      !diskLogin.isExpiredOrExpiringSoon(now: now, window: 0) {
-                // CLI may have renewed the token on disk while the app was idle/asleep.
-                currentLogin = diskLogin
-            }
+        if currentLogin.isExpiredOrExpiringSoon(now: now),
+           let renewed = await renewLogin(currentLogin, requireUnexpiredAt: now, session: session) {
+            currentLogin = renewed
         }
 
         if let expiresAt = currentLogin.expiresAt, expiresAt <= now {
             return result(["success": false, "error": expiredLoginMessage], debug: ["source": "geminiLogin", "loginExpired": true])
         }
 
+        let codeAssistBody = Data(#"{"metadata":{"ideType":"ANTIGRAVITY"}}"#.utf8)
+        var codeAssistResult = try? await postWithFallback(
+            primaryURL: loadCodeAssistURL,
+            fallbackURL: fallbackLoadCodeAssistURL,
+            body: codeAssistBody,
+            accessToken: currentLogin.accessToken,
+            session: session
+        )
+        if codeAssistResult?.1 == 401,
+           let renewed = await renewLogin(currentLogin, session: session) {
+            currentLogin = renewed
+            codeAssistResult = try? await postWithFallback(
+                primaryURL: loadCodeAssistURL,
+                fallbackURL: fallbackLoadCodeAssistURL,
+                body: codeAssistBody,
+                accessToken: currentLogin.accessToken,
+                session: session
+            )
+        }
+        if codeAssistResult?.1 == 401 {
+            return usageResult(
+                from: codeAssistResult?.0 ?? Data(),
+                httpStatus: 401,
+                email: currentLogin.email,
+                planName: formatTierName(currentLogin.userTier)
+            )
+        }
+
+        let codeAssistData = codeAssistResult?.1 == 200 ? codeAssistResult?.0 : nil
+        let planName = codeAssistData.flatMap { parsePlanName(from: $0, fallbackTier: currentLogin.userTier) }
+            ?? formatTierName(currentLogin.userTier)
+        let quotaBody = quotaRequestBody(projectID: codeAssistData.flatMap(parseProjectID(from:)))
+
         do {
-            var (data, httpStatus) = try await postJSON(url: quotaURL, body: Data("{}".utf8), accessToken: currentLogin.accessToken, session: session)
+            var (data, httpStatus) = try await postWithFallback(
+                primaryURL: quotaURL,
+                fallbackURL: fallbackQuotaURL,
+                body: quotaBody,
+                accessToken: currentLogin.accessToken,
+                session: session
+            )
 
-            if httpStatus == 401 {
-                if let refreshed = await refreshLogin(currentLogin, session: session) {
-                    currentLogin = refreshed
-                    let retryResult = try await postJSON(url: quotaURL, body: Data("{}".utf8), accessToken: currentLogin.accessToken, session: session)
-                    data = retryResult.0
-                    httpStatus = retryResult.1
-                } else if currentLogin.source != .unknown,
-                          let diskLogin = readLogin(),
-                          diskLogin.accessToken != currentLogin.accessToken {
-                    currentLogin = diskLogin
-                    let retryResult = try await postJSON(url: quotaURL, body: Data("{}".utf8), accessToken: currentLogin.accessToken, session: session)
-                    data = retryResult.0
-                    httpStatus = retryResult.1
-                }
+            if httpStatus == 401,
+               let renewed = await renewLogin(currentLogin, session: session) {
+                currentLogin = renewed
+                (data, httpStatus) = try await postWithFallback(
+                    primaryURL: quotaURL,
+                    fallbackURL: fallbackQuotaURL,
+                    body: quotaBody,
+                    accessToken: currentLogin.accessToken,
+                    session: session
+                )
             }
 
-            if httpStatus != 200 && httpStatus != 401 {
-                if let fallbackResult = try? await postJSON(url: fallbackQuotaURL, body: Data("{}".utf8), accessToken: currentLogin.accessToken, session: session),
-                   fallbackResult.1 == 200 {
-                    data = fallbackResult.0
-                    httpStatus = fallbackResult.1
-                }
-            }
-
-            let activeToken = currentLogin.accessToken
-            let activeTier = currentLogin.userTier
-            let activeEmail = currentLogin.email
-            async let planNameTask = fetchPlanName(accessToken: activeToken, fallbackTier: activeTier, httpStatus: httpStatus, session: session)
-            async let modelsDataTask = fetchAvailableModelsData(accessToken: activeToken, httpStatus: httpStatus, session: session)
-            let planName = await planNameTask
-            let modelsData = await modelsDataTask
-            return usageResult(from: data, modelsData: modelsData, httpStatus: httpStatus, email: activeEmail, planName: planName)
+            let modelsData = await fetchAvailableModelsData(
+                accessToken: currentLogin.accessToken,
+                body: quotaBody,
+                httpStatus: httpStatus,
+                session: session
+            )
+            return usageResult(
+                from: data,
+                modelsData: modelsData,
+                httpStatus: httpStatus,
+                email: currentLogin.email,
+                planName: planName
+            )
         } catch {
-            let fallbackToken = currentLogin.accessToken
-            let fallbackTier = currentLogin.userTier
-            let fallbackEmail = currentLogin.email
-            if let fallbackResult = try? await postJSON(url: fallbackQuotaURL, body: Data("{}".utf8), accessToken: fallbackToken, session: session),
-               fallbackResult.1 == 200 {
-                async let planNameTask = fetchPlanName(accessToken: fallbackToken, fallbackTier: fallbackTier, httpStatus: fallbackResult.1, session: session)
-                async let modelsDataTask = fetchAvailableModelsData(accessToken: fallbackToken, httpStatus: fallbackResult.1, session: session)
-                let planName = await planNameTask
-                let modelsData = await modelsDataTask
-                return usageResult(from: fallbackResult.0, modelsData: modelsData, httpStatus: fallbackResult.1, email: fallbackEmail, planName: planName)
-            }
             return result(
                 ["success": false, "error": "Could not reach Google Cloud Code: \(error.localizedDescription)"],
                 debug: ["source": "geminiLogin"]
@@ -433,34 +474,84 @@ enum GeminiUsageAPI {
         return formatTierName(fallbackTier)
     }
 
-    // MARK: - Private Helpers
-
-    private static func fetchPlanName(accessToken: String, fallbackTier: String?, httpStatus: Int, session: URLSession) async -> String? {
-        guard httpStatus == 200 else { return formatTierName(fallbackTier) }
-        let body = Data(#"{"metadata":{"ideType":"ANTIGRAVITY"}}"#.utf8)
-        if let (data, status) = try? await postJSON(url: loadCodeAssistURL, body: body, accessToken: accessToken, session: session),
-           status == 200 {
-            return parsePlanName(from: data, fallbackTier: fallbackTier)
+    static func parseProjectID(from data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
         }
-        if let (data, status) = try? await postJSON(url: fallbackLoadCodeAssistURL, body: body, accessToken: accessToken, session: session),
-           status == 200 {
-            return parsePlanName(from: data, fallbackTier: fallbackTier)
+        if let project = nonEmpty(json["cloudaicompanionProject"] as? String) {
+            return project
         }
-        return formatTierName(fallbackTier)
-    }
-
-    private static func fetchAvailableModelsData(accessToken: String, httpStatus: Int, session: URLSession) async -> Data? {
-        guard httpStatus == 200 else { return nil }
-        let body = Data("{}".utf8)
-        if let (data, status) = try? await postJSON(url: availableModelsURL, body: body, accessToken: accessToken, session: session),
-           status == 200 {
-            return data
-        }
-        if let (data, status) = try? await postJSON(url: fallbackAvailableModelsURL, body: body, accessToken: accessToken, session: session),
-           status == 200 {
-            return data
+        if let projectDict = json["cloudaicompanionProject"] as? [String: Any] {
+            return nonEmpty(projectDict["id"] as? String)
         }
         return nil
+    }
+
+    // MARK: - Private Helpers
+
+    private static func renewLogin(_ login: Login, requireUnexpiredAt now: Date? = nil, session: URLSession) async -> Login? {
+        if let refreshed = await refreshLogin(login, session: session) {
+            return refreshed
+        }
+        guard login.source != .unknown,
+              let diskLogin = readLogin(),
+              diskLogin.accessToken != login.accessToken else {
+            return nil
+        }
+        if let now, diskLogin.isExpiredOrExpiringSoon(now: now, window: 0) {
+            return nil
+        }
+        return diskLogin
+    }
+
+    private static func postWithFallback(
+        primaryURL: URL,
+        fallbackURL: URL,
+        body: Data,
+        accessToken: String,
+        session: URLSession
+    ) async throws -> (Data, Int) {
+        do {
+            let primary = try await postJSON(url: primaryURL, body: body, accessToken: accessToken, session: session)
+            if primary.1 == 200 || primary.1 == 401 {
+                return primary
+            }
+            if let fallback = try? await postJSON(url: fallbackURL, body: body, accessToken: accessToken, session: session),
+               fallback.1 == 200 {
+                return fallback
+            }
+            return primary
+        } catch {
+            return try await postJSON(url: fallbackURL, body: body, accessToken: accessToken, session: session)
+        }
+    }
+
+    private static func quotaRequestBody(projectID: String?) -> Data {
+        guard let projectID,
+              let data = try? JSONSerialization.data(withJSONObject: ["project": projectID]) else {
+            return Data("{}".utf8)
+        }
+        return data
+    }
+
+    private static func fetchAvailableModelsData(
+        accessToken: String,
+        body: Data,
+        httpStatus: Int,
+        session: URLSession
+    ) async -> Data? {
+        guard httpStatus == 200,
+              let (data, status) = try? await postWithFallback(
+                  primaryURL: availableModelsURL,
+                  fallbackURL: fallbackAvailableModelsURL,
+                  body: body,
+                  accessToken: accessToken,
+                  session: session
+              ),
+              status == 200 else {
+            return nil
+        }
+        return data
     }
 
     // Builds dedicated rows for any model or model group that has its OWN quota pool

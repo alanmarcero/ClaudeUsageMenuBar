@@ -469,13 +469,18 @@ final class GeminiUsageAPITests: XCTestCase {
     }
 
     func testFindCLIExecutableReturnsValidURLWhenPresent() {
+        let localAgyPath = GeminiUsageAPI.realUserHomeDirectory.appendingPathComponent(".local/bin/agy").path
         let url = GeminiUsageAPI.findCLIExecutable()
         if let url {
             XCTAssertTrue(FileManager.default.isExecutableFile(atPath: url.path))
-            XCTAssertTrue(url.path.hasPrefix("/opt/homebrew/bin/") || url.path.hasPrefix("/usr/local/bin/"))
+            XCTAssertTrue(
+                url.path.hasPrefix("/opt/homebrew/bin/")
+                    || url.path.hasPrefix("/usr/local/bin/")
+                    || url.path == localAgyPath
+            )
         }
         XCTAssertFalse(GeminiUsageAPI.isTrustedCLIPath(
-            GeminiUsageAPI.realUserHomeDirectory.appendingPathComponent(".local/bin/agy").path
+            GeminiUsageAPI.realUserHomeDirectory.appendingPathComponent(".local/bin/gemini").path
         ))
         XCTAssertFalse(GeminiUsageAPI.isTrustedCLIPath("/tmp/agy"))
     }
@@ -624,6 +629,140 @@ final class GeminiUsageAPITests: XCTestCase {
         let result = await GeminiUsageAPI.fetchResult(login: login, now: now, session: session)
         XCTAssertEqual(result["success"] as? Bool, true)
         XCTAssertEqual(result["percentage"] as? Int, 3)
+    }
+
+    func testFetchResultSendsProjectFromLoadCodeAssistToQuotaAndModelsEndpoints() async {
+        let session = makeMockSession()
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var modelsRequestProject: String?
+
+        MockURLProtocol.requestHandler = { request in
+            let bodyJSON = Self.bodyJSON(from: request)
+            if request.url == GeminiUsageAPI.loadCodeAssistURL {
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                let body = #"{"cloudaicompanionProject":"aicode-consumers","paidTier":{"id":"free-tier","name":"Antigravity Starter Quota"}}"#
+                return (response, Data(body.utf8))
+            }
+            if request.url == GeminiUsageAPI.quotaURL {
+                guard bodyJSON?["project"] as? String == "aicode-consumers" else {
+                    let response = HTTPURLResponse(url: request.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!
+                    return (response, Data(#"{"error":{"code":403}}"#.utf8))
+                }
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                let body = """
+                {
+                  "groups": [
+                    {
+                      "displayName": "Gemini Models",
+                      "description": "Models within this group: Gemini 4 Hydrogen",
+                      "buckets": [
+                        {
+                          "bucketId": "gemini-weekly",
+                          "displayName": "Weekly Limit Remaining",
+                          "window": "weekly",
+                          "resetTime": "2026-12-21T14:14:58Z",
+                          "remainingFraction": 0.925176
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """
+                return (response, Data(body.utf8))
+            }
+            if request.url == GeminiUsageAPI.availableModelsURL {
+                modelsRequestProject = bodyJSON?["project"] as? String
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, Data(#"{"models":{}}"#.utf8))
+            }
+            throw URLError(.badURL)
+        }
+
+        let login = GeminiUsageAPI.Login(
+            accessToken: "ya29.valid-token",
+            refreshToken: "rt-valid",
+            expiresAt: now.addingTimeInterval(3000),
+            authMethod: "consumer",
+            email: "alan@example.com"
+        )
+
+        let result = await GeminiUsageAPI.fetchResult(login: login, now: now, session: session)
+        XCTAssertEqual(result["success"] as? Bool, true)
+        XCTAssertNil(result["percentage"] as? Int)
+        XCTAssertEqual(result["weeklyPercentage"] as? Int, 7)
+        XCTAssertEqual(result["planName"] as? String, "Antigravity Starter Quota")
+        XCTAssertEqual(modelsRequestProject, "aicode-consumers")
+    }
+
+    func testFetchResultAutoRefreshesWhenLoadCodeAssistReturns401() async {
+        let session = makeMockSession()
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var codeAssistCalls = 0
+
+        GeminiUsageAPI.onRefreshLogin = { login in
+            GeminiUsageAPI.Login(
+                accessToken: "ya29.renewed-token",
+                refreshToken: login.refreshToken,
+                expiresAt: now.addingTimeInterval(3600),
+                authMethod: login.authMethod,
+                email: login.email,
+                userTier: login.userTier
+            )
+        }
+
+        MockURLProtocol.requestHandler = { [weak self] request in
+            guard let self else { throw URLError(.cancelled) }
+            if request.url == GeminiUsageAPI.loadCodeAssistURL {
+                codeAssistCalls += 1
+                if codeAssistCalls == 1 {
+                    let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
+                    return (response, Data(#"{"error":"unauthorized"}"#.utf8))
+                }
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer ya29.renewed-token")
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, Data(#"{"cloudaicompanionProject":"aicode-consumers","paidTier":{"name":"Antigravity Starter Quota"}}"#.utf8))
+            }
+            if request.url == GeminiUsageAPI.quotaURL {
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer ya29.renewed-token")
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, Data(self.quotaBody.utf8))
+            }
+            if request.url == GeminiUsageAPI.availableModelsURL || request.url == GeminiUsageAPI.fallbackAvailableModelsURL {
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, Data(#"{"models":{}}"#.utf8))
+            }
+            throw URLError(.badURL)
+        }
+
+        let login = GeminiUsageAPI.Login(
+            accessToken: "ya29.stale-token",
+            refreshToken: "rt-valid",
+            expiresAt: now.addingTimeInterval(3000),
+            authMethod: "consumer",
+            email: "alan@example.com"
+        )
+
+        let result = await GeminiUsageAPI.fetchResult(login: login, now: now, session: session)
+        XCTAssertEqual(result["success"] as? Bool, true)
+        XCTAssertEqual(codeAssistCalls, 2)
+        XCTAssertEqual(result["planName"] as? String, "Antigravity Starter Quota")
+    }
+
+    private static func bodyJSON(from request: URLRequest) -> [String: Any]? {
+        if let body = request.httpBody {
+            return try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+        }
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 1024)
+        var bytesRead = stream.read(&buffer, maxLength: buffer.count)
+        while bytesRead > 0 {
+            data.append(buffer, count: bytesRead)
+            bytesRead = stream.read(&buffer, maxLength: buffer.count)
+        }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
     private func makeMockSession() -> URLSession {
