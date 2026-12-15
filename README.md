@@ -1,78 +1,88 @@
 # Claude Usage Menu Bar
 
-A macOS menu bar app that shows your **Claude** (claude.ai), **OpenAI Codex** (chatgpt.com), **Cursor** (cursor.com), and **Gemini** usage limits.
+A macOS menu bar app that displays live usage limits, reset countdowns, and API token pricing for **Claude** (claude.ai), **OpenAI Codex** (chatgpt.com), **Cursor** (cursor.com), and **Gemini / Antigravity**.
 
-## What it shows
+For Windows 10 and 11, see the companion port [LLM-Usage-Win](https://github.com/alanmarcero/LLM-Usage-Win).
 
-- Your current usage percentage in the menu bar. Hover over the icon for a summary of each provider.
-- A dropdown with each provider's daily and weekly limits, reset countdowns, plan, and when it last refreshed
-- Green, orange and red colors that show how close you are to a limit, with a warning icon above the red threshold
-- Provider buttons at the top of the dropdown that choose which percentage appears in the menu bar
+![Claude Usage Menu Bar popover and Model Price Cheat Sheet](docs/screenshots/preview.png)
 
-It saves your last reading, so your usage shows on launch instead of a dash. The last-updated time turns orange when the data is stale.
+## Features
+
+- Live menu bar readout displaying your selected provider's current percentage (or Cursor on-demand spend), with a hover tooltip summarizing all visible providers.
+- Multi-provider dropdown with color-coded progress bars, reset countdowns, plan badges, and stale-aware last-updated timestamps.
+- Model Price Cheat Sheet window (59 models across all 4 platforms) with search, platform filter chips, a persisted legacy-model toggle, per-platform sortable columns, and Cursor native vs. Other Models subgroups.
+- Cached snapshots per provider, so your last reading appears immediately on launch instead of `--`.
+- Platform visibility toggles under **Platforms** in the footer. Hidden platforms leave the dropdown and pause refreshing while keeping their saved sessions. At least one platform stays visible.
+- Configurable orange and red warning thresholds in **Settings...** (defaults: orange at 55%, red at 85%), with a warning triangle above the red threshold.
+- Self-updating via [Sparkle](https://github.com/sparkle-project/Sparkle) when you click **Check for Updates...** in the `...` menu.
+
+| Provider | Tracked metrics |
+| --- | --- |
+| Claude | Daily (5-hour), Weekly, scoped Weekly limits (such as Sonnet), redeemable resets with an Open Reset UI shortcut, and monthly extra usage spend. |
+| Codex | Daily (5-hour), Weekly, redeemable resets, and monthly credit usage with estimated USD spend. |
+| Cursor | Other Models and Cursor Models pools, billing cycle reset countdown, on-demand spend, and a Menu bar metric picker. |
+| Gemini | Session (5-hour), Weekly, standalone model quota pools when reported, Claude / GPT Session and Weekly pools, and a Menu bar metric picker. |
 
 ## Install
 
 1. Download `ClaudeUsageMenuBar-<version>.zip` from the [latest release](https://github.com/alanmarcero/ClaudeUsageMenuBar/releases/latest).
-2. Unzip it and drag **ClaudeUsageMenuBar.app** into your **Applications** folder.
-3. Open it. A CPU icon appears in your menu bar.
+2. Unzip it and drag **ClaudeUsageMenuBar.app** into `/Applications`.
+3. Open it. A status item appears in the macOS menu bar.
 
-The first time you open it, macOS may warn that it's from an unidentified developer. If so, open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway**.
+On first launch, macOS may warn that the app is from an unidentified developer. Open **System Settings -> Privacy & Security**, scroll down, and click **Open Anyway**.
 
 ## Logging in
 
-If Claude Code is signed in on your Mac, the app reads Claude usage with that login, and you do not need to sign in to Claude in the app.
+| Provider | How authentication works |
+| --- | --- |
+| Claude | Reads Claude Code's existing login from the macOS Keychain (`Claude Code-credentials`) automatically without modifying or refreshing the token. If Claude Code is not signed in, click the person icon next to Claude to sign in via the embedded web window. |
+| Codex | Click the person icon next to Codex to sign in to `chatgpt.com/settings/usage` in its isolated web session. |
+| Cursor | Reads Cursor's existing access token from the macOS Keychain (`cursor-access-token`) automatically, or falls back to signing in via `cursor.com/dashboard/usage`. |
+| Gemini | Reads the active OAuth token saved by the Gemini / Antigravity CLI (`~/.gemini/antigravity-cli/antigravity-oauth-token`, macOS Keychain service `gemini`, or `~/.gemini/oauth_creds.json`). When renewal is needed, it invokes a code-signature-verified `agy` or `gemini` binary. |
 
-Otherwise, click the menu bar icon, then click the person icon next to Claude, Codex or Cursor. Sign in to each site once. The logins are separate, so signing out of one does not sign out the others.
+Each web provider uses its own isolated `WKWebsiteDataStore`, so signing out of one provider does not sign out the others. Click any provider chip at the top of the popover to switch which provider shows in the menu bar.
 
-For Cursor it shows the Other Models and Cursor Models pools, when the cycle resets, and your on-demand spend past the included pools. Cursor has no reset credits to redeem — its pools refill on the cycle date.
+## Settings and menu actions
 
-Click a provider button at the top of the dropdown to show that provider's percentage in the menu bar.
+Open the `...` menu in the footer to access:
 
-At the top of the Cursor section, right under the Cursor header, the **Menu bar** row chooses which Cursor metric (Other Models, Cursor Models, or On-demand) the menu bar shows; picking one also switches the menu bar to Cursor.
+- **Model Price Cheat Sheet...** (also available from the **Model Prices** button in the footer)
+- **Settings...** to adjust the orange and red percentage thresholds
+- **Check for Updates...** to run an on-demand Sparkle update check
+- **Show Debug Info** / **Copy Debug Info** / **Clear Cache**
+- Individual or bulk **Log Out** actions
 
-For Gemini it shows limits for all three Antigravity model families: Flash (`Session (Flash)` and `Weekly (Flash)`), Argon (`Weekly (Argon)`), and Claude & GPT (`Session (Claude & GPT)` and `Weekly (Claude & GPT)`). At the top of the Gemini section, the **Menu bar** row chooses whether the menu bar shows Argon, Opus (Claude & GPT), or Flash; picking one also switches the menu bar to Gemini. The menu bar displays session usage; weekly usage is not displayed on the menu bar.
+## If the menu bar icon disappears on its own
 
-To hide a platform you do not use, turn it off in the **Platforms** dropdown at the bottom of the popover, next to the **…** menu. Hidden platforms leave the dropdown and pause refreshing, but keep their login, so turning one back on picks up right where it left off. At least one platform always stays on.
+When free disk space runs low, macOS asks `cache_delete` to purge app caches and terminates non-interactive apps before purging. Menu bar apps count as non-interactive, so macOS stops the process without a crash report:
 
-## Settings
-
-Click **Settings…** in the dropdown to change the percentages at which the bars and numbers turn orange and red. The defaults are orange at 55% and red at 85%.
-
-## Updating
-
-The app updates itself through Sparkle. Click **Check for Updates...** in the dropdown, and if a newer version is available, it downloads and installs it. The app checks only when you ask.
-
-## If the icon disappears on its own
-
-When your disk gets close to full, macOS reclaims space by asking `cache_delete` to purge app caches, and it kills an app before it purges that app's cache. It does this only to apps it considers non-interactive. A menu bar app is one, so macOS stops this app and leaves windowed apps running. There's no crash report, because it isn't crashing. In the system log it looks like this:
-
-```
+```text
 runningboardd: Received termination request from [osservice<com.apple.cache_delete>]
   code:0xBADDD15C explanation:CacheDeleteAppContainerCaches requesting termination assertion
 ```
 
-The app keeps its cache small so macOS is less likely to pick it. It purges WebKit's response cache at launch and every hour after that, and keeps your login. On one machine that cut the container from 880 MB to under 50 MB. If macOS stops it anyway, open it again from Applications. It purges the cache at launch and shows your last reading.
+To reduce the chance of termination, the app purges WebKit's response cache at launch and once per hour while keeping your logins intact. If macOS stops the app anyway, launch it again from `/Applications` and it immediately restores your cached reading.
 
-> Versions 1.4.0 and 1.4.1 shipped an optional relaunch watchdog, since dropped. If you installed it, remove it with:
-> ```bash
-> launchctl bootout "gui/$(id -u)/com.alanmarcero.claudeusagemenubar.watchdog"
-> rm -f ~/Library/LaunchAgents/com.alanmarcero.claudeusagemenubar.watchdog.plist
-> ```
+If you installed the optional launch watchdog shipped in versions 1.4.0 and 1.4.1, remove it with:
+
+```bash
+launchctl bootout "gui/$(id -u)/com.alanmarcero.claudeusagemenubar.watchdog"
+rm -f ~/Library/LaunchAgents/com.alanmarcero.claudeusagemenubar.watchdog.plist
+```
 
 ## Uninstall
 
-Quit the app and drag **ClaudeUsageMenuBar.app** from Applications to the Trash.
+Run `./uninstall.sh`, or quit the app and drag **ClaudeUsageMenuBar.app** from `/Applications` to the Trash.
 
 ## Building from source
 
-To build it yourself, you need macOS 13+ and Xcode 14+:
+Requires macOS 13+ and Xcode 14+.
 
 ```bash
 ./install.sh
 ```
 
-This builds a release version and installs it to `/Applications`. Or open `ClaudeUsageMenuBar.xcodeproj` in Xcode and run it with Cmd+R.
+`install.sh` builds the Release configuration, copies `ClaudeUsageMenuBar.app` to `/Applications`, and launches it. You can also open `ClaudeUsageMenuBar.xcodeproj` in Xcode and run it with `Cmd+R`.
 
 ## License
 
