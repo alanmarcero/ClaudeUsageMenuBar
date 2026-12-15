@@ -156,6 +156,73 @@ final class UsageProviderTests: XCTestCase {
     }
 
     @MainActor
+    func testClaudeMenuBarMetricDefaultsToSessionSwitchesToWeeklyAndPersists() {
+        let (defaults, suite) = makeSuiteDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let container = UsageProviders(providers: [.codex, .claude], defaults: defaults)
+        let claude = container.services.first { $0.provider.id == "claude" }!
+        claude.usageData.percentage = 34
+        claude.usageData.weeklyPercentage = 68
+
+        XCTAssertEqual(container.claudeMenuBarMetricID, "session")
+        XCTAssertEqual(container.menuBarMetricID(for: "claude"), "session")
+        XCTAssertEqual(container.menuBarDisplay(for: claude), "34%")
+
+        container.setMenuBarMetric("weekly", for: "claude")
+        XCTAssertEqual(container.claudeMenuBarMetricID, "weekly")
+        XCTAssertEqual(container.menuBarDisplay(for: claude), "68%")
+        XCTAssertEqual(container.selectedMenuBarProviderID, "claude")
+
+        container.setMenuBarMetric("bogus", for: "claude")
+        XCTAssertEqual(container.claudeMenuBarMetricID, "weekly")
+
+        let restored = UsageProviders(providers: [.codex, .claude], defaults: defaults)
+        XCTAssertEqual(restored.claudeMenuBarMetricID, "weekly")
+    }
+
+    @MainActor
+    func testCodexMenuBarMetricDefaultsToSessionSwitchesToWeeklyAndPersists() {
+        let (defaults, suite) = makeSuiteDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let container = UsageProviders(providers: [.claude, .codex], defaults: defaults)
+        let codex = container.services.first { $0.provider.id == "codex" }!
+        codex.usageData.percentage = 25
+        codex.usageData.weeklyPercentage = 78
+
+        XCTAssertEqual(container.codexMenuBarMetricID, "session")
+        XCTAssertEqual(container.menuBarMetricID(for: "codex"), "session")
+        XCTAssertEqual(container.menuBarDisplay(for: codex), "25%")
+
+        container.setMenuBarMetric("weekly", for: "codex")
+        XCTAssertEqual(container.codexMenuBarMetricID, "weekly")
+        XCTAssertEqual(container.menuBarDisplay(for: codex), "78%")
+        XCTAssertEqual(container.selectedMenuBarProviderID, "codex")
+
+        codex.usageData.weeklyPercentage = nil
+        XCTAssertEqual(container.menuBarDisplay(for: codex), "--")
+
+        container.setMenuBarMetric("bogus", for: "codex")
+        XCTAssertEqual(container.codexMenuBarMetricID, "weekly")
+
+        let restored = UsageProviders(providers: [.claude, .codex], defaults: defaults)
+        XCTAssertEqual(restored.codexMenuBarMetricID, "weekly")
+    }
+
+    @MainActor
+    func testSessionWeeklyProvidersShareConsistentLabelsAndMetricOptions() {
+        XCTAssertEqual(UsageProvider.claude.primaryLabel, "Session")
+        XCTAssertEqual(UsageProvider.claude.secondaryLabel, "Weekly")
+        XCTAssertEqual(UsageProvider.codex.primaryLabel, "Session")
+        XCTAssertEqual(UsageProvider.codex.secondaryLabel, "Weekly")
+        XCTAssertEqual(UsageProvider.gemini.primaryLabel, "Session")
+        XCTAssertEqual(UsageProvider.gemini.secondaryLabel, "Weekly")
+        XCTAssertEqual(UsageProviders.metricOptions(for: "claude").map(\.id), ["session", "weekly"])
+        XCTAssertEqual(UsageProviders.metricOptions(for: "codex").map(\.id), ["session", "weekly"])
+        XCTAssertEqual(UsageProviders.metricOptions(for: "cursor").map(\.id), ["other", "cursor", "ondemand"])
+        XCTAssertEqual(UsageProviders.metricOptions(for: "gemini").map(\.id), ["session", "weekly", "claudeGPTSession", "claudeGPTWeekly"])
+    }
+
+    @MainActor
     func testCodexMenuBarFallsBackToWeeklyUsageWhenSessionCardIsMissing() {
         let container = UsageProviders(providers: [.codex], defaults: makeSuiteDefaults().defaults)
         let codex = container.services[0]

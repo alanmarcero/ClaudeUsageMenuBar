@@ -12,7 +12,15 @@ final class UsageProviders: ObservableObject {
 
     private static let selectionKey = "menuBarProviderID"
     private static let hiddenKey = "hiddenProviderIDs"
+    private static let claudeMetricKey = "claudeMenuBarMetricID"
+    private static let codexMetricKey = "codexMenuBarMetricID"
     private static let cursorMetricKey = "cursorMenuBarMetricID"
+
+    // Shared Session / Weekly options for platforms with a 5-hour session and weekly limit.
+    static let sessionWeeklyMetricOptions: [(id: String, label: String)] = [
+        ("session", "Session"),
+        ("weekly", "Weekly")
+    ]
 
     // Cursor reports several metrics; the menu bar can show any one of them.
     // There is no Included option: that total is just the two pools combined,
@@ -45,6 +53,17 @@ final class UsageProviders: ObservableObject {
         ]
     }
 
+    static func metricOptions(for providerID: String, data: UsageData = UsageData()) -> [(id: String, label: String)] {
+        switch providerID {
+        case UsageProvider.cursor.id:
+            return cursorMetricOptions
+        case UsageProvider.gemini.id:
+            return geminiMetricOptions(for: data)
+        default:
+            return sessionWeeklyMetricOptions
+        }
+    }
+
     // Which provider's percentage is shown in the menu bar. Persisted so it sticks
     // across launches. The dropdown picker scales to however many providers exist.
     @Published var selectedMenuBarProviderID: String {
@@ -57,12 +76,11 @@ final class UsageProviders: ObservableObject {
     // is shown again. At least one provider always stays visible.
     @Published private(set) var hiddenProviderIDs: Set<String>
 
-    // Which Cursor metric the menu bar shows while Cursor is the selected
-    // provider. Chosen from the Cursor section's Menu button; persisted.
+    // Which metric the menu bar shows for each platform. Chosen from each
+    // provider section's Menu bar row; persisted across launches.
+    @Published private(set) var claudeMenuBarMetricID: String
+    @Published private(set) var codexMenuBarMetricID: String
     @Published private(set) var cursorMenuBarMetricID: String
-
-    // Which Gemini weekly pool the menu bar shows while Gemini is the selected
-    // provider. Chosen from the Gemini section's Menu bar row; persisted.
     @Published private(set) var geminiMenuBarMetricID: String
 
     init(providers: [UsageProvider] = UsageProvider.all, defaults: UserDefaults = .standard) {
@@ -87,6 +105,14 @@ final class UsageProviders: ObservableObject {
             hidden.remove(providers[0].id)  // never launch with every provider hidden
         }
 
+        let savedClaudeMetric = defaults.string(forKey: Self.claudeMetricKey)
+        let initialClaudeMetric = Self.sessionWeeklyMetricOptions.contains { $0.id == savedClaudeMetric }
+            ? (savedClaudeMetric ?? "session") : "session"
+
+        let savedCodexMetric = defaults.string(forKey: Self.codexMetricKey)
+        let initialCodexMetric = Self.sessionWeeklyMetricOptions.contains { $0.id == savedCodexMetric }
+            ? (savedCodexMetric ?? "session") : "session"
+
         let savedMetric = defaults.string(forKey: Self.cursorMetricKey)
         let migratedMetric: String? = switch savedMetric {
         case "included", "grokbot": "other"
@@ -107,6 +133,8 @@ final class UsageProviders: ObservableObject {
 
         selectedMenuBarProviderID = initialSelection
         hiddenProviderIDs = hidden
+        claudeMenuBarMetricID = initialClaudeMetric
+        codexMenuBarMetricID = initialCodexMetric
         cursorMenuBarMetricID = initialCursorMetric
         geminiMenuBarMetricID = initialGeminiMetric
 
@@ -171,38 +199,61 @@ final class UsageProviders: ObservableObject {
         }
     }
 
-    // Picking a Cursor metric also selects Cursor for the menu bar, so the
-    // choice is visible right away instead of waiting for a chip tap.
+    func menuBarMetricID(for providerID: String) -> String {
+        switch providerID {
+        case UsageProvider.claude.id: return claudeMenuBarMetricID
+        case UsageProvider.codex.id: return codexMenuBarMetricID
+        case UsageProvider.cursor.id: return cursorMenuBarMetricID
+        case UsageProvider.gemini.id: return geminiMenuBarMetricID
+        default: return "session"
+        }
+    }
+
+    // Picking a metric for any platform also selects that platform for the menu
+    // bar, so the choice is visible right away instead of waiting for a chip tap.
+    func setMenuBarMetric(_ metricID: String, for providerID: String) {
+        let data = services.first { $0.provider.id == providerID }?.usageData ?? UsageData()
+        guard Self.metricOptions(for: providerID, data: data).contains(where: { $0.id == metricID }) else { return }
+        switch providerID {
+        case UsageProvider.claude.id:
+            claudeMenuBarMetricID = metricID
+            defaults.set(metricID, forKey: Self.claudeMetricKey)
+        case UsageProvider.codex.id:
+            codexMenuBarMetricID = metricID
+            defaults.set(metricID, forKey: Self.codexMetricKey)
+        case UsageProvider.cursor.id:
+            cursorMenuBarMetricID = metricID
+            defaults.set(metricID, forKey: Self.cursorMetricKey)
+        case UsageProvider.gemini.id:
+            geminiMenuBarMetricID = metricID
+            defaults.set(metricID, forKey: Self.geminiMetricKey)
+        default:
+            return
+        }
+        selectedMenuBarProviderID = providerID
+    }
+
     func setCursorMenuBarMetric(_ metricID: String) {
-        guard Self.cursorMetricOptions.contains(where: { $0.id == metricID }) else { return }
-        cursorMenuBarMetricID = metricID
-        defaults.set(metricID, forKey: Self.cursorMetricKey)
-        selectedMenuBarProviderID = UsageProvider.cursor.id
+        setMenuBarMetric(metricID, for: UsageProvider.cursor.id)
     }
 
-    // Picking a Gemini pool also selects Gemini for the menu bar.
     func setGeminiMenuBarMetric(_ metricID: String) {
-        let geminiData = services.first { $0.provider.id == UsageProvider.gemini.id }?.usageData ?? UsageData()
-        let validOptions = Self.geminiMetricOptions(for: geminiData)
-        guard validOptions.contains(where: { $0.id == metricID }) else { return }
-        geminiMenuBarMetricID = metricID
-        defaults.set(metricID, forKey: Self.geminiMetricKey)
-        selectedMenuBarProviderID = UsageProvider.gemini.id
+        setMenuBarMetric(metricID, for: UsageProvider.gemini.id)
     }
 
-    // The string the menu bar (and the provider's header chip) shows. Cursor
-    // and Gemini have a metric choice; Codex falls back to weekly when its
-    // session card is absent; other providers use their headline %.
+    // The string the menu bar (and the provider's header chip) shows. Each
+    // platform remembers its own metric choice; Codex falls back to weekly when
+    // its session card is absent while set to Session.
     func menuBarDisplay(for service: UsageService) -> String {
         switch service.provider.id {
+        case UsageProvider.claude.id:
+            return Self.sessionWeeklyDisplay(for: service.usageData, metricID: claudeMenuBarMetricID)
+        case UsageProvider.codex.id:
+            return Self.sessionWeeklyDisplay(for: service.usageData, metricID: codexMenuBarMetricID, fallbackToWeekly: true)
         case UsageProvider.cursor.id:
             return cursorMenuBarDisplay(for: service.usageData)
         case UsageProvider.gemini.id:
             return Self.geminiMenuBarDisplay(for: service.usageData, metricID: geminiMenuBarMetricID)
-        case UsageProvider.codex.id:
-            let data = service.usageData
-            guard let percentage = data.dailyPercentage ?? data.weeklyPercentage else { return "--" }
-            return "\(percentage)%"
         default:
             return service.usageData.displayPercentage
         }
@@ -247,6 +298,18 @@ final class UsageProviders: ObservableObject {
             guard let session = data.percentage else { return "--" }
             return "\(session)%"
         }
+    }
+
+    private static func sessionWeeklyDisplay(
+        for data: UsageData,
+        metricID: String,
+        fallbackToWeekly: Bool = false
+    ) -> String {
+        if metricID == "weekly" {
+            return data.weeklyPercentage.map { "\($0)%" } ?? "--"
+        }
+        let percentage = fallbackToWeekly ? (data.dailyPercentage ?? data.weeklyPercentage) : data.dailyPercentage
+        return percentage.map { "\($0)%" } ?? "--"
     }
 
     private func cursorMenuBarDisplay(for data: UsageData) -> String {

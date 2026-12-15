@@ -18,8 +18,8 @@ For Windows 10 and 11, see the companion port [LLM-Usage-Win](https://github.com
 
 | Provider | Tracked metrics |
 | --- | --- |
-| Claude | Daily (5-hour), Weekly, scoped Weekly limits (such as Sonnet), redeemable resets with an Open Reset UI shortcut, and monthly extra usage spend. |
-| Codex | Daily (5-hour), Weekly, redeemable resets, and monthly credit usage with estimated USD spend. |
+| Claude | Session (5-hour), Weekly, scoped Weekly limits (such as Sonnet), redeemable resets with an Open Reset UI shortcut, monthly extra usage spend, and a Menu bar metric picker. |
+| Codex | Session (5-hour), Weekly, redeemable resets, monthly credit usage with estimated USD spend, and a Menu bar metric picker. |
 | Cursor | Other Models and Cursor Models pools, billing cycle reset countdown, on-demand spend, and a Menu bar metric picker. |
 | Gemini | Session (5-hour), Weekly, standalone model quota pools when reported, Claude / GPT Session and Weekly pools, and a Menu bar metric picker. |
 

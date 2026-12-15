@@ -152,7 +152,7 @@ struct UsageProvider: Identifiable {
         dataRecordTokens: ["claude", "anthropic"],
         scrapingScript: UsageScrapingScript.script,
         readsClaudeCodeLogin: true,
-        primaryLabel: "Daily",
+        primaryLabel: "Session",
         secondaryLabel: "Weekly",
         weeklyBlocksPrimary: true
     )
@@ -170,7 +170,7 @@ struct UsageProvider: Identifiable {
         dataRecordTokens: ["openai", "chatgpt", "oaistatic"],
         scrapingScript: CodexScrapingScript.script,
         readsClaudeCodeLogin: false,
-        primaryLabel: "Daily",
+        primaryLabel: "Session",
         secondaryLabel: "Weekly",
         weeklyBlocksPrimary: true
     )

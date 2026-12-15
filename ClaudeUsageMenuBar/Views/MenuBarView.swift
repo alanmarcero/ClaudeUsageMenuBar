@@ -186,12 +186,9 @@ struct ProviderSection: View {
     var body: some View {
         VStack(spacing: 10) {
             providerHeader
+            providerMenuMetricRow
 
-            if service.provider.id == UsageProvider.cursor.id {
-                cursorMenuMetricRow
-            }
             if service.provider.id == UsageProvider.gemini.id {
-                geminiMenuMetricRow
                 geminiUsageRows(service: service)
             } else {
                 // Cursor has no primary bar: its Included total is just the two
@@ -267,26 +264,16 @@ struct ProviderSection: View {
         windowManager.openUsageWindow(provider: service.provider, service: service)
     }
 
-    // Row directly under the Cursor header, above its metrics: which Cursor
-    // metric the menu bar shows.
-    private var cursorMenuMetricRow: some View {
-        menuMetricRow(
-            options: UsageProviders.cursorMetricOptions,
-            selectedID: providers.cursorMenuBarMetricID,
-            fallbackLabel: "Other Models",
-            help: "Choose which Cursor metric shows in the menu bar",
-            select: providers.setCursorMenuBarMetric
-        )
-    }
-
-    // Same control for Gemini: which pool or session shows in the menu bar.
-    private var geminiMenuMetricRow: some View {
-        menuMetricRow(
-            options: UsageProviders.geminiMetricOptions(for: service.usageData),
-            selectedID: providers.geminiMenuBarMetricID,
-            fallbackLabel: "Session",
-            help: "Choose which Gemini usage shows in the menu bar",
-            select: providers.setGeminiMenuBarMetric
+    // Row directly under each provider header, above its metrics: which metric
+    // the menu bar shows for this platform.
+    private var providerMenuMetricRow: some View {
+        let options = UsageProviders.metricOptions(for: service.provider.id, data: service.usageData)
+        return menuMetricRow(
+            options: options,
+            selectedID: providers.menuBarMetricID(for: service.provider.id),
+            fallbackLabel: options.first?.label ?? "Session",
+            help: "Choose which \(service.provider.displayName) usage shows in the menu bar",
+            select: { providers.setMenuBarMetric($0, for: service.provider.id) }
         )
     }
 
