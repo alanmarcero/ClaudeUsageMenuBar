@@ -15,6 +15,8 @@ enum GeminiUsageAPI {
     static let fallbackAvailableModelsURL = URL(string: "https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels")!
     static let keychainService = "gemini"
     static let keychainAccount = "antigravity"
+    static let keychainUnifiedAccount = "antigravity-unified"
+    static let accountTrackHeader = "X-Aicode-Account-Track"
     static let proactiveRefreshWindow: TimeInterval = 300 // 5 minutes
     static let requestTimeout: TimeInterval = 20
     static let expiredLoginMessage = "Gemini CLI's login has expired. Run agy in Terminal to renew it."
@@ -88,11 +90,15 @@ enum GeminiUsageAPI {
     // Reads the active Gemini / Antigravity CLI login from disk (`~/.gemini/antigravity-cli/antigravity-oauth-token`),
     // macOS Keychain (`service: "gemini"`), or `~/.gemini/oauth_creds.json`, picking the freshest credential.
     static func readLogin() -> Login? {
+        let keychainCandidates = [
+            readLoginFromKeychain(account: keychainUnifiedAccount),
+            readLoginFromKeychain(account: keychainAccount)
+        ].compactMap { $0 }
+        let fallbackKeychain = keychainCandidates.isEmpty ? [readLoginFromKeychain()].compactMap { $0 } : []
         let candidates = [
             readLoginFromFile(at: antigravityTokenURL, source: .antigravityFile),
-            readLoginFromKeychain(),
             readLoginFromFile(at: oauthCredsURL, source: .oauthCredsFile)
-        ].compactMap { $0 }
+        ].compactMap { $0 } + keychainCandidates + fallbackKeychain
 
         return candidates.max { lhs, rhs in
             let lhsHasRefresh = (lhs.refreshToken?.isEmpty == false)
@@ -113,10 +119,12 @@ enum GeminiUsageAPI {
 
     // Reads through /usr/bin/security so the item's ACL (written by go-keyring via
     // /usr/bin/security) grants access without prompting on ad hoc signed updates.
-    static func readLoginFromKeychain() -> Login? {
+    static func readLoginFromKeychain(account: String? = nil) -> Login? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-        process.arguments = ["find-generic-password", "-s", keychainService, "-w"]
+        process.arguments = ["find-generic-password", "-s", keychainService]
+            + (account.map { ["-a", $0] } ?? [])
+            + ["-w"]
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
@@ -308,7 +316,7 @@ enum GeminiUsageAPI {
             primaryURL: loadCodeAssistURL,
             fallbackURL: fallbackLoadCodeAssistURL,
             body: codeAssistBody,
-            accessToken: currentLogin.accessToken,
+            login: currentLogin,
             session: session
         )
         if codeAssistResult?.1 == 401,
@@ -318,7 +326,7 @@ enum GeminiUsageAPI {
                 primaryURL: loadCodeAssistURL,
                 fallbackURL: fallbackLoadCodeAssistURL,
                 body: codeAssistBody,
-                accessToken: currentLogin.accessToken,
+                login: currentLogin,
                 session: session
             )
         }
@@ -341,7 +349,7 @@ enum GeminiUsageAPI {
                 primaryURL: quotaURL,
                 fallbackURL: fallbackQuotaURL,
                 body: quotaBody,
-                accessToken: currentLogin.accessToken,
+                login: currentLogin,
                 session: session
             )
 
@@ -352,13 +360,13 @@ enum GeminiUsageAPI {
                     primaryURL: quotaURL,
                     fallbackURL: fallbackQuotaURL,
                     body: quotaBody,
-                    accessToken: currentLogin.accessToken,
+                    login: currentLogin,
                     session: session
                 )
             }
 
             let modelsData = await fetchAvailableModelsData(
-                accessToken: currentLogin.accessToken,
+                login: currentLogin,
                 body: quotaBody,
                 httpStatus: httpStatus,
                 session: session
@@ -508,21 +516,21 @@ enum GeminiUsageAPI {
         primaryURL: URL,
         fallbackURL: URL,
         body: Data,
-        accessToken: String,
+        login: Login,
         session: URLSession
     ) async throws -> (Data, Int) {
         do {
-            let primary = try await postJSON(url: primaryURL, body: body, accessToken: accessToken, session: session)
+            let primary = try await postJSON(url: primaryURL, body: body, login: login, session: session)
             if primary.1 == 200 || primary.1 == 401 {
                 return primary
             }
-            if let fallback = try? await postJSON(url: fallbackURL, body: body, accessToken: accessToken, session: session),
+            if let fallback = try? await postJSON(url: fallbackURL, body: body, login: login, session: session),
                fallback.1 == 200 {
                 return fallback
             }
             return primary
         } catch {
-            return try await postJSON(url: fallbackURL, body: body, accessToken: accessToken, session: session)
+            return try await postJSON(url: fallbackURL, body: body, login: login, session: session)
         }
     }
 
@@ -535,7 +543,7 @@ enum GeminiUsageAPI {
     }
 
     private static func fetchAvailableModelsData(
-        accessToken: String,
+        login: Login,
         body: Data,
         httpStatus: Int,
         session: URLSession
@@ -545,7 +553,7 @@ enum GeminiUsageAPI {
                   primaryURL: availableModelsURL,
                   fallbackURL: fallbackAvailableModelsURL,
                   body: body,
-                  accessToken: accessToken,
+                  login: login,
                   session: session
               ),
               status == 200 else {
@@ -701,12 +709,23 @@ enum GeminiUsageAPI {
         return name.replacingOccurrences(of: #"^Gemini\s+\d+(\.\d+)?\s+"#, with: "", options: .regularExpression)
     }
 
-    private static func postJSON(url: URL, body: Data, accessToken: String, session: URLSession) async throws -> (Data, Int) {
+    private static func accountTrack(for login: Login) -> String? {
+        let normalized = login.authMethod?.lowercased()
+        if normalized == "consumer" || normalized == "business" {
+            return normalized
+        }
+        return nil
+    }
+
+    private static func postJSON(url: URL, body: Data, login: Login, session: URLSession) async throws -> (Data, Int) {
         var request = URLRequest(url: url, timeoutInterval: requestTimeout)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(login.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        if let track = accountTrack(for: login) {
+            request.setValue(track, forHTTPHeaderField: accountTrackHeader)
+        }
         request.httpBody = body
         let (data, response) = try await session.data(for: request)
         let httpStatus = (response as? HTTPURLResponse)?.statusCode ?? 0

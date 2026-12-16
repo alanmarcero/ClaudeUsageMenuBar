@@ -748,6 +748,128 @@ final class GeminiUsageAPITests: XCTestCase {
         XCTAssertEqual(result["planName"] as? String, "Antigravity Starter Quota")
     }
 
+    func testFetchResultSendsAccountTrackHeaderForUnifiedConsumerLogin() async {
+        let session = makeMockSession()
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var modelsTrackHeader: String?
+
+        MockURLProtocol.requestHandler = { request in
+            let track = request.value(forHTTPHeaderField: "X-Aicode-Account-Track")
+            let bodyJSON = Self.bodyJSON(from: request)
+
+            if request.url == GeminiUsageAPI.loadCodeAssistURL {
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                let body = track == "consumer"
+                    ? #"{"cloudaicompanionProject":"aicode-consumers","paidTier":{"id":"g1-ultra-tier","name":"Google AI Ultra"}}"#
+                    : #"{"ineligibleTiers":[{"reasonCode":"GOOGLE_TOS_NOT_SUPPORTED_BY_CLIENT"}]}"#
+                return (response, Data(body.utf8))
+            }
+            if request.url == GeminiUsageAPI.quotaURL {
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                let body = (track == "consumer" && bodyJSON?["project"] as? String == "aicode-consumers")
+                    ? """
+                    {
+                      "groups": [
+                        {
+                          "displayName": "Gemini Models",
+                          "buckets": [
+                            {"bucketId": "gemini-weekly", "window": "weekly", "resetTime": "2026-12-22T02:11:14Z", "remainingFraction": 0.61},
+                            {"bucketId": "gemini-5h", "window": "5h", "resetTime": "2026-12-16T08:11:14Z", "remainingFraction": 0.97}
+                          ]
+                        }
+                      ]
+                    }
+                    """
+                    : #"{"groups":[{"displayName":"All Models","buckets":[{"bucketId":"gemini-4-neon-high","remainingFraction":1}]}]}"#
+                return (response, Data(body.utf8))
+            }
+            if request.url == GeminiUsageAPI.availableModelsURL {
+                modelsTrackHeader = track
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, Data(#"{"models":{}}"#.utf8))
+            }
+            throw URLError(.badURL)
+        }
+
+        let login = GeminiUsageAPI.Login(
+            accessToken: "ya29.unified-token",
+            refreshToken: "rt-valid",
+            expiresAt: now.addingTimeInterval(3000),
+            authMethod: "consumer",
+            email: "alan@example.com"
+        )
+
+        let result = await GeminiUsageAPI.fetchResult(login: login, now: now, session: session)
+        XCTAssertEqual(result["success"] as? Bool, true)
+        XCTAssertEqual(result["percentage"] as? Int, 3)
+        XCTAssertEqual(result["weeklyPercentage"] as? Int, 39)
+        XCTAssertEqual(result["planName"] as? String, "Google AI Ultra")
+        XCTAssertEqual(GeminiExtraRow.list(from: result["geminiExtraRows"]), [])
+        XCTAssertEqual(modelsTrackHeader, "consumer")
+    }
+
+    func testFetchResultSendsBusinessAccountTrackHeader() async {
+        let session = makeMockSession()
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var capturedTracks: [String?] = []
+
+        MockURLProtocol.requestHandler = { [weak self] request in
+            guard let self else { throw URLError(.cancelled) }
+            capturedTracks.append(request.value(forHTTPHeaderField: "X-Aicode-Account-Track"))
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            if request.url == GeminiUsageAPI.loadCodeAssistURL {
+                return (response, Data(#"{"cloudaicompanionProject":"corp-proj","paidTier":{"name":"Enterprise"}}"#.utf8))
+            }
+            if request.url == GeminiUsageAPI.quotaURL {
+                return (response, Data(self.quotaBody.utf8))
+            }
+            return (response, Data(#"{"models":{}}"#.utf8))
+        }
+
+        let login = GeminiUsageAPI.Login(
+            accessToken: "ya29.biz-token",
+            refreshToken: "rt-valid",
+            expiresAt: now.addingTimeInterval(3000),
+            authMethod: "Business",
+            email: "alan@corp.example"
+        )
+
+        let result = await GeminiUsageAPI.fetchResult(login: login, now: now, session: session)
+        XCTAssertEqual(result["success"] as? Bool, true)
+        XCTAssertEqual(capturedTracks, ["business", "business", "business"])
+    }
+
+    func testFetchResultOmitsAccountTrackHeaderForLegacyAuthMethod() async {
+        let session = makeMockSession()
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var capturedTracks: [String?] = []
+
+        MockURLProtocol.requestHandler = { [weak self] request in
+            guard let self else { throw URLError(.cancelled) }
+            capturedTracks.append(request.value(forHTTPHeaderField: "X-Aicode-Account-Track"))
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            if request.url == GeminiUsageAPI.loadCodeAssistURL {
+                return (response, Data(#"{"paidTier":{"name":"Google AI Pro"}}"#.utf8))
+            }
+            if request.url == GeminiUsageAPI.quotaURL {
+                return (response, Data(self.quotaBody.utf8))
+            }
+            return (response, Data(#"{"models":{}}"#.utf8))
+        }
+
+        let login = GeminiUsageAPI.Login(
+            accessToken: "ya29.legacy-token",
+            refreshToken: "rt-valid",
+            expiresAt: now.addingTimeInterval(3000),
+            authMethod: "oauth-personal",
+            email: "alan@example.com"
+        )
+
+        let result = await GeminiUsageAPI.fetchResult(login: login, now: now, session: session)
+        XCTAssertEqual(result["success"] as? Bool, true)
+        XCTAssertEqual(capturedTracks, [nil, nil, nil])
+    }
+
     private static func bodyJSON(from request: URLRequest) -> [String: Any]? {
         if let body = request.httpBody {
             return try? JSONSerialization.jsonObject(with: body) as? [String: Any]
