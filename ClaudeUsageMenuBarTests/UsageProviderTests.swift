@@ -947,6 +947,8 @@ final class UsageProviderTests: XCTestCase {
         XCTAssertEqual(claudeModels["Claude Opus 4.8"]?.outputPrice, 25.00)
         XCTAssertEqual(claudeModels["Claude Sonnet 4.6"]?.outputPrice, 15.00)
         XCTAssertEqual(claudeModels["Claude Haiku 4.5"]?.outputPrice, 5.00)
+        XCTAssertNil(claudeModels["Claude Opus 4.5"])
+        XCTAssertNil(claudeModels["Claude Sonnet 4.5"])
         XCTAssertNil(claudeModels["Claude 3 Opus"])
         XCTAssertNil(claudeModels["Claude 3.5 Sonnet"])
         XCTAssertNil(claudeModels["Claude 3.7 Sonnet"])
@@ -961,13 +963,19 @@ final class UsageProviderTests: XCTestCase {
 
         XCTAssertEqual(geminiModels["Gemini 3.8 Flash"]?.inputPrice, 0.75)
         XCTAssertEqual(geminiModels["Gemini 3.8 Flash"]?.outputPrice, 3.75)
-        XCTAssertEqual(geminiModels["Gemini 4 Carbon"]?.inputPrice, 2.00)
-        XCTAssertEqual(geminiModels["Gemini 4 Carbon"]?.outputPrice, 10.00)
+        XCTAssertEqual(geminiModels["Gemini 4 Carbon"]?.inputPrice, 4.00)
+        XCTAssertEqual(geminiModels["Gemini 4 Carbon"]?.outputPrice, 20.00)
+        XCTAssertEqual(geminiModels["Gemini Helium"]?.inputPrice, 1.50)
+        XCTAssertEqual(geminiModels["Gemini Helium"]?.outputPrice, 7.50)
         XCTAssertEqual(geminiModels["Gemini 4 Neon"]?.inputPrice, 3.00)
         XCTAssertEqual(geminiModels["Gemini 4 Neon"]?.outputPrice, 15.00)
         XCTAssertEqual(geminiModels["Gemini 4 Hydrogen"]?.inputPrice, 1.50)
         XCTAssertEqual(geminiModels["Gemini 4 Hydrogen"]?.outputPrice, 7.50)
         XCTAssertEqual(geminiModels["Gemini 3.1 Pro"]?.outputPrice, 12.00)
+        XCTAssertNil(geminiModels["Gemini 4 Argon"])
+        XCTAssertNil(geminiModels["Gemini 3.7 Flash"])
+        XCTAssertNil(geminiModels["Gemini 2.5 Pro"])
+        XCTAssertNil(geminiModels["Gemini 2.5 Flash"])
         XCTAssertNil(geminiModels["Gemini 1.5 Pro"])
         XCTAssertNil(geminiModels["Gemini 2.0 Flash"])
     }
@@ -997,8 +1005,20 @@ final class UsageProviderTests: XCTestCase {
         XCTAssertEqual(cursorModels["Grok 4.7"]?.outputPrice, 6.00)
         XCTAssertEqual(cursorModels["Claude Opus 5.5"]?.outputPrice, 20.00)
         XCTAssertEqual(cursorModels["Claude Sonnet 5.5"]?.outputPrice, 10.00)
-        XCTAssertEqual(cursorModels["GPT-5.6 Sol"]?.outputPrice, 20.00)
+        XCTAssertEqual(cursorModels["GPT-6.3 Astra"]?.inputPrice, 8.00)
+        XCTAssertEqual(cursorModels["GPT-6.3 Astra"]?.outputPrice, 40.00)
+        XCTAssertEqual(cursorModels["GPT-6.2 Sol"]?.outputPrice, 10.00)
+        XCTAssertEqual(cursorModels["Gemini 4 Carbon"]?.inputPrice, 4.00)
+        XCTAssertEqual(cursorModels["Gemini 4 Carbon"]?.outputPrice, 20.00)
+        XCTAssertEqual(cursorModels["Gemini Helium"]?.inputPrice, 1.50)
+        XCTAssertEqual(cursorModels["Gemini Helium"]?.outputPrice, 7.50)
         XCTAssertEqual(cursorModels["Gemini 3.8 Flash"]?.outputPrice, 3.75)
+        XCTAssertEqual(cursorModels["Muse Ember 1.1"]?.inputPrice, 0.07)
+        XCTAssertEqual(cursorModels["Muse Ember 1.1"]?.outputPrice, 0.35)
+        XCTAssertNil(cursorModels["GPT-5.6 Sol"])
+        XCTAssertNil(cursorModels["GPT-5.6 Terra"])
+        XCTAssertNil(cursorModels["GPT-5.6 Luna"])
+        XCTAssertNil(cursorModels["Gemini 4 Argon"])
         XCTAssertNil(cursorModels["Claude 3 Opus"])
         XCTAssertNil(cursorModels["GPT-4o"])
         XCTAssertNil(cursorModels["Cursor Small"])
@@ -1062,6 +1082,7 @@ final class UsageProviderTests: XCTestCase {
     func testModelPriceCatalogCodexContainsOnlyRequestedModels() {
         let codexNames = ModelPriceCatalog.entries.filter { $0.platformId == "codex" }.map { $0.name }
         let expectedNames = [
+            "GPT-6.3-Astra",
             "GPT-6.2-Sol",
             "GPT-6.2-Astra",
             "GPT-6.1 Terra",
@@ -1069,12 +1090,10 @@ final class UsageProviderTests: XCTestCase {
             "GPT-6-Astra",
             "GPT-6-Sol",
             "GPT-6-Luna",
-            "GPT-5.6-Sol",
-            "GPT-5.6-Terra",
             "GPT-5.6-Luna"
         ]
         XCTAssertEqual(Set(codexNames), Set(expectedNames))
-        XCTAssertEqual(codexNames.count, 10)
+        XCTAssertEqual(codexNames.count, 9)
     }
 
     func testModelPriceCatalogCustomSortPerGroup() {
@@ -1099,7 +1118,7 @@ final class UsageProviderTests: XCTestCase {
     func testModelPriceCatalogNotesEveryModelAndMarksLegacy() {
         XCTAssertTrue(ModelPriceCatalog.entries.allSatisfy { ($0.note ?? "").isEmpty == false })
         XCTAssertEqual(
-            ModelPriceCatalog.entries.first { $0.platformId == "codex" && $0.name == "GPT-5.6-Sol" }?.isLegacy,
+            ModelPriceCatalog.entries.first { $0.platformId == "codex" && $0.name == "GPT-5.6-Luna" }?.isLegacy,
             true
         )
         XCTAssertEqual(
@@ -1107,7 +1126,7 @@ final class UsageProviderTests: XCTestCase {
             false
         )
         XCTAssertEqual(
-            ModelPriceCatalog.entries.first { $0.name == "Claude Opus 4.5" && $0.platformId == "claude" }?.isLegacy,
+            ModelPriceCatalog.entries.first { $0.name == "Claude Opus 4.6" && $0.platformId == "claude" }?.isLegacy,
             true
         )
     }
@@ -1117,11 +1136,12 @@ final class UsageProviderTests: XCTestCase {
             .flatMap(\.models)
         XCTAssertFalse(visible.isEmpty)
         XCTAssertTrue(visible.allSatisfy { !$0.isLegacy })
+        XCTAssertTrue(visible.contains { $0.name == "GPT-6.3-Astra" })
         XCTAssertTrue(visible.contains { $0.name == "GPT-6.2-Sol" })
         XCTAssertTrue(visible.contains { $0.name == "GPT-6.1-Sol" })
-        XCTAssertFalse(visible.contains { $0.name == "GPT-5.6-Sol" || $0.name == "GPT-6-Sol" })
+        XCTAssertFalse(visible.contains { $0.name == "GPT-5.6-Luna" || $0.name == "GPT-6-Sol" })
         XCTAssertTrue(visible.contains { $0.platformId == "claude" && $0.name == "Claude Haiku 4.5" })
-        XCTAssertFalse(visible.contains { $0.platformId == "gemini" && $0.name == "Gemini 2.5 Pro" })
+        XCTAssertFalse(visible.contains { $0.platformId == "gemini" && $0.name == "Gemini 3.1 Pro" })
     }
 
     @MainActor
