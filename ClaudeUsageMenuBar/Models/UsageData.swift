@@ -111,10 +111,10 @@ struct UsageData {
     static func isClaudeGPTLabel(_ label: String?) -> Bool {
         guard let label else { return false }
         let lower = label.lowercased()
-        return lower.contains("claude") || lower.contains("gpt") || lower.contains("3p")
+        return lower.contains("claude") || lower.contains("gpt") || lower.contains("3p") || lower.contains("opus / sonnet")
     }
 
-    /// Weekly percentage for Claude / GPT on Gemini (checks both scoped slots by label).
+    /// Weekly percentage for Opus / Sonnet on Gemini (checks both scoped slots by label).
     var geminiClaudeGPTWeeklyPercentage: Int? {
         if Self.isClaudeGPTLabel(sonnetWeeklyLabel) {
             return sonnetWeeklyPercentage
@@ -127,7 +127,7 @@ struct UsageData {
     }
 
     var geminiClaudeGPTWeeklyLabel: String {
-        "Weekly (Claude / GPT)"
+        "Weekly (Opus / Sonnet)"
     }
 
     var geminiExtraScopedWeeklyPercentage: Int? {
@@ -140,7 +140,7 @@ struct UsageData {
         return nil
     }
 
-    /// Whether the secondary/scoped session (e.g. Session (Claude / GPT)) is unavailable because it is disabled or its linked weekly limit reached 100%.
+    /// Whether the secondary/scoped session (e.g. Session (Opus / Sonnet)) is unavailable because it is disabled or its linked weekly limit reached 100%.
     var isDesignSessionUnavailable: Bool {
         if designDailyLabel != nil && designDailyPercentage == nil {
             return true

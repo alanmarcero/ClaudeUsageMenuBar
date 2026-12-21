@@ -244,9 +244,9 @@ final class UsageProviderTests: XCTestCase {
         gemini.usageData.percentage = 42
         gemini.usageData.weeklyPercentage = 15
         gemini.usageData.designDailyPercentage = 25
-        gemini.usageData.designDailyLabel = "Session (Claude / GPT)"
+        gemini.usageData.designDailyLabel = "Session (Opus / Sonnet)"
         gemini.usageData.sonnetWeeklyPercentage = 80
-        gemini.usageData.sonnetWeeklyLabel = "Weekly (Claude / GPT)"
+        gemini.usageData.sonnetWeeklyLabel = "Weekly (Opus / Sonnet)"
 
         XCTAssertEqual(container.geminiMenuBarMetricID, "session")
         XCTAssertEqual(container.menuBarDisplay(for: gemini), "42%")
@@ -271,16 +271,16 @@ final class UsageProviderTests: XCTestCase {
     func testGeminiMenuBarDisplayShowsSessionLimitWhenCappedOrWeeklyExhausted() {
         var data = UsageData()
         data.designDailyPercentage = 100
-        data.designDailyLabel = "Session (Claude / GPT)"
+        data.designDailyLabel = "Session (Opus / Sonnet)"
         data.designWeeklyPercentage = 42
-        data.designWeeklyLabel = "Weekly (Claude / GPT)"
+        data.designWeeklyLabel = "Weekly (Opus / Sonnet)"
 
         XCTAssertEqual(UsageProviders.geminiMenuBarDisplay(for: data, metricID: "claudeGPTSession"), "100%")
 
         var disabledSessionData = UsageData()
-        disabledSessionData.designDailyLabel = "Session (Claude / GPT)"
+        disabledSessionData.designDailyLabel = "Session (Opus / Sonnet)"
         disabledSessionData.sonnetWeeklyPercentage = 100
-        disabledSessionData.sonnetWeeklyLabel = "Weekly (Claude / GPT)"
+        disabledSessionData.sonnetWeeklyLabel = "Weekly (Opus / Sonnet)"
         XCTAssertEqual(UsageProviders.geminiMenuBarDisplay(for: disabledSessionData, metricID: "claudeGPTSession"), "100%")
     }
 
@@ -307,7 +307,7 @@ final class UsageProviderTests: XCTestCase {
         var data = UsageData()
         data.designDailyPercentage = 25
         data.sonnetWeeklyPercentage = 60
-        data.sonnetWeeklyLabel = "Weekly (Claude / GPT)"
+        data.sonnetWeeklyLabel = "Weekly (Opus / Sonnet)"
         XCTAssertEqual(UsageProviders.geminiMenuBarDisplay(for: data, metricID: "claudeGPTSession"), "25%")
         XCTAssertEqual(UsageProviders.geminiMenuBarDisplay(for: data, metricID: "claudeGPTWeekly"), "60%")
     }
@@ -315,9 +315,9 @@ final class UsageProviderTests: XCTestCase {
     func testGeminiClaudeGPTWeeklyResolvesFromEitherSlot() {
         var dataPrimarySlot = UsageData()
         dataPrimarySlot.sonnetWeeklyPercentage = 100
-        dataPrimarySlot.sonnetWeeklyLabel = "Weekly (Claude / GPT)"
+        dataPrimarySlot.sonnetWeeklyLabel = "Weekly (Opus / Sonnet)"
         XCTAssertEqual(dataPrimarySlot.geminiClaudeGPTWeeklyPercentage, 100)
-        XCTAssertEqual(dataPrimarySlot.geminiClaudeGPTWeeklyLabel, "Weekly (Claude / GPT)")
+        XCTAssertEqual(dataPrimarySlot.geminiClaudeGPTWeeklyLabel, "Weekly (Opus / Sonnet)")
         XCTAssertTrue(dataPrimarySlot.isDesignSessionUnavailable)
 
         var dataSecondarySlot = UsageData()
@@ -326,7 +326,7 @@ final class UsageProviderTests: XCTestCase {
         dataSecondarySlot.designWeeklyPercentage = 80
         dataSecondarySlot.designWeeklyLabel = "Weekly (Claude & GPT)"
         XCTAssertEqual(dataSecondarySlot.geminiClaudeGPTWeeklyPercentage, 80)
-        XCTAssertEqual(dataSecondarySlot.geminiClaudeGPTWeeklyLabel, "Weekly (Claude / GPT)")
+        XCTAssertEqual(dataSecondarySlot.geminiClaudeGPTWeeklyLabel, "Weekly (Opus / Sonnet)")
         XCTAssertEqual(dataSecondarySlot.geminiExtraScopedWeeklyPercentage, 45)
         XCTAssertFalse(dataSecondarySlot.isDesignSessionUnavailable)
     }
@@ -339,7 +339,7 @@ final class UsageProviderTests: XCTestCase {
         )
         XCTAssertEqual(
             UsageProviders.geminiMetricOptions.map { $0.label },
-            ["Session", "Weekly", "Session (Claude / GPT)", "Weekly (Claude / GPT)"]
+            ["Session", "Weekly", "Session (Opus / Sonnet)", "Weekly (Opus / Sonnet)"]
         )
 
         let migrations: [(legacy: String, expected: String)] = [

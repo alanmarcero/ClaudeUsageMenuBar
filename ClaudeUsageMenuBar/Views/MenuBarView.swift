@@ -212,7 +212,7 @@ struct ProviderSection: View {
                 if service.usageData.designDailyPercentage != nil {
                     let isUnavailable = service.usageData.isDesignSessionUnavailable
                     usageRow(
-                        service.usageData.designDailyLabel ?? "Session (Claude / GPT)",
+                        service.usageData.designDailyLabel ?? "Session (Opus / Sonnet)",
                         service.usageData.designDailyPercentage,
                         service.designDailyResetCountdown,
                         isUnavailable: isUnavailable
@@ -314,7 +314,7 @@ struct ProviderSection: View {
         // 4. Claude and GPT models: Session (5-hour limit)
         if service.usageData.designDailyPercentage != nil || service.usageData.designDailyLabel != nil {
             usageRow(
-                service.usageData.designDailyLabel ?? "Session (Claude / GPT)",
+                service.usageData.designDailyLabel ?? "Session (Opus / Sonnet)",
                 service.usageData.designDailyPercentage,
                 service.designDailyResetCountdown,
                 isUnavailable: service.usageData.isDesignSessionUnavailable,

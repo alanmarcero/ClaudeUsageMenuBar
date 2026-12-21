@@ -457,7 +457,7 @@ enum GeminiUsageAPI {
             "sonnetWeeklyLabel": firstScoped?.label as Any,
             "designDailyPercentage": (isThirdPartySessionDisabled ? nil : usedPercentage(for: thirdPartySession)) as Any,
             "designDailyResetTime": (isThirdPartySessionDisabled ? nil : resetTime(for: thirdPartySession, timeZone: timeZone)) as Any,
-            "designDailyLabel": (thirdPartySession != nil ? "Session (Claude / GPT)" : nil) as Any,
+            "designDailyLabel": (thirdPartySession != nil ? "Session (Opus / Sonnet)" : nil) as Any,
             "designWeeklyPercentage": usedPercentage(for: secondScoped?.bucket) as Any,
             "designWeeklyResetTime": resetTime(for: secondScoped?.bucket, timeZone: timeZone) as Any,
             "designWeeklyLabel": secondScoped?.label as Any,
@@ -705,7 +705,7 @@ enum GeminiUsageAPI {
         if lower.contains("argon") { return "Argon" }
         if lower.contains("hydrogen") { return "Hydrogen" }
         if lower.contains("neon") { return "Neon" }
-        if UsageData.isClaudeGPTLabel(lower) { return "Claude / GPT" }
+        if UsageData.isClaudeGPTLabel(lower) { return "Opus / Sonnet" }
         return name.replacingOccurrences(of: #"^Gemini\s+\d+(\.\d+)?\s+"#, with: "", options: .regularExpression)
     }
 
@@ -761,7 +761,7 @@ enum GeminiUsageAPI {
         if lower.contains("carbon") { return "Weekly (Carbon)" }
         if lower.contains("hydrogen") { return "Weekly (Hydrogen)" }
         if lower.contains("neon") { return "Weekly (Neon)" }
-        if lower.contains("claude") || lower.contains("gpt") || lower.contains("3p") { return "Weekly (Claude / GPT)" }
+        if lower.contains("claude") || lower.contains("gpt") || lower.contains("3p") { return "Weekly (Opus / Sonnet)" }
         return "Weekly (\(name))"
     }
 

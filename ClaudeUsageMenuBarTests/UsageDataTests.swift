@@ -264,7 +264,7 @@ final class UsageDataTests: XCTestCase {
         XCTAssertTrue(data.hasDailyLimit)
 
         var thirdPartyDisabled = UsageData()
-        thirdPartyDisabled.designDailyLabel = "Session (Claude / GPT)"
+        thirdPartyDisabled.designDailyLabel = "Session (Opus / Sonnet)"
         thirdPartyDisabled.designDailyPercentage = nil
         XCTAssertTrue(thirdPartyDisabled.isDesignSessionUnavailable)
     }

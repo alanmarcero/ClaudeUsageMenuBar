@@ -38,8 +38,8 @@ final class UsageProviders: ObservableObject {
     static let geminiMetricOptions: [(id: String, label: String)] = [
         ("session", "Session"),
         ("weekly", "Weekly"),
-        ("claudeGPTSession", "Session (Claude / GPT)"),
-        ("claudeGPTWeekly", "Weekly (Claude / GPT)")
+        ("claudeGPTSession", "Session (Opus / Sonnet)"),
+        ("claudeGPTWeekly", "Weekly (Opus / Sonnet)")
     ]
 
     nonisolated static func geminiMetricOptions(for data: UsageData) -> [(id: String, label: String)] {
@@ -48,8 +48,8 @@ final class UsageProviders: ObservableObject {
             ("session", "Session"),
             ("weekly", "Weekly")
         ] + extraOptions + [
-            ("claudeGPTSession", "Session (Claude / GPT)"),
-            ("claudeGPTWeekly", "Weekly (Claude / GPT)")
+            ("claudeGPTSession", "Session (Opus / Sonnet)"),
+            ("claudeGPTWeekly", "Weekly (Opus / Sonnet)")
         ]
     }
 
