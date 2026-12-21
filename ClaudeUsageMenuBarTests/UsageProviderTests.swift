@@ -1112,7 +1112,7 @@ final class UsageProviderTests: XCTestCase {
         XCTAssertEqual(claudeGroup?.models.first?.name, "Claude Fable 5")
 
         let geminiGroup = grouped.first { $0.platformId == "gemini" }
-        XCTAssertEqual(geminiGroup?.models.first?.name, "Gemini 4 Neon")
+        XCTAssertEqual(geminiGroup?.models.first?.name, "Gemini 4 Carbon")
     }
 
     func testModelPriceCatalogNotesEveryModelAndMarksLegacy() {
